@@ -1,0 +1,6 @@
+{
+  "name": "Dialer Vault",
+  "description": "Secret privacy vault disguised as a phone dialer with hidden media, notes, app lock, and intruder detection.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
