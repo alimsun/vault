@@ -1,18 +1,13 @@
 package com.example.ui.vault
 
-import android.app.role.RoleManager
-import android.content.Context
-import android.content.Intent
-import android.telecom.TelecomManager
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.ui.common.DefaultDialerControl
 
 @Composable
 fun VaultSettingsScreen(
@@ -24,31 +19,6 @@ fun VaultSettingsScreen(
     val context = LocalContext.current
     var secretPinInput by remember { mutableStateOf(currentSecretPin) }
     var decoyPinInput by remember { mutableStateOf(currentDecoyPin) }
-
-    val defaultDialerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        Toast.makeText(context, "Default Phone App status updated", Toast.LENGTH_SHORT).show()
-    }
-
-    fun requestDefaultDialer() {
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            val roleManager = context.getSystemService(Context.ROLE_SERVICE) as? RoleManager
-            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
-                if (!roleManager.isRoleHeld(RoleManager.ROLE_DIALER)) {
-                    val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER)
-                    defaultDialerLauncher.launch(intent)
-                } else {
-                    Toast.makeText(context, "App is already the default phone app!", Toast.LENGTH_SHORT).show()
-                }
-            }
-        } else {
-            val intent = Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).apply {
-                putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, context.packageName)
-            }
-            defaultDialerLauncher.launch(intent)
-        }
-    }
 
     Scaffold { padding ->
         Column(
@@ -64,16 +34,7 @@ fun VaultSettingsScreen(
                 color = MaterialTheme.colorScheme.primary
             )
 
-            Button(
-                onClick = { requestDefaultDialer() },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
-            ) {
-                Text("Set as Default Phone App")
-            }
+            DefaultDialerControl()
 
             Spacer(modifier = Modifier.height(8.dp))
 
