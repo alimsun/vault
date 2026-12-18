@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.admin.DevicePolicyManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,13 +22,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val isManagedProfile = getSystemService(DevicePolicyManager::class.java)
+            .isProfileOwnerApp(packageName)
         setContent {
             MyApplicationTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Dialer) }
+                    var currentScreen by remember {
+                        mutableStateOf<AppScreen>(
+                            if (isManagedProfile) AppScreen.Vault else AppScreen.Dialer
+                        )
+                    }
 
                     val secretPin by viewModel.secretPin.collectAsState()
                     val decoyPin by viewModel.decoyPin.collectAsState()
@@ -65,7 +72,8 @@ class MainActivity : ComponentActivity() {
                             onDeleteClone = { clone -> viewModel.deleteClonedApp(clone) },
                             onUpdateSecretPin = { pin -> viewModel.updateSecretPin(pin) },
                             onUpdateDecoyPin = { pin -> viewModel.updateDecoyPin(pin) },
-                            onLockVault = { currentScreen = AppScreen.Dialer }
+                            onLockVault = { currentScreen = AppScreen.Dialer },
+                            initialTab = if (isManagedProfile) 3 else 0
                         )
                         AppScreen.DecoyVault -> VaultDashboardScreen(
                             isDecoy = true,

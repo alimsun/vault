@@ -1,9 +1,18 @@
 package com.example.ui.vault
 
+import android.app.Activity
+import android.app.admin.DevicePolicyManager
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.CrossProfileApps
 import android.graphics.drawable.Drawable
+import android.os.Build
+import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,7 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.MainActivity
 import com.example.data.ClonedAppEntity
+import com.example.profile.CloneProfileState
+import com.example.profile.VaultDeviceAdminReceiver
 import coil.compose.rememberAsyncImagePainter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -41,24 +53,62 @@ fun AppClonerScreen(
     onDeleteClone: (ClonedAppEntity) -> Unit
 ) {
     val context = LocalContext.current
+    val devicePolicyManager = context.getSystemService(DevicePolicyManager::class.java)
+    val isWorkProfileOwner = remember(context) {
+        devicePolicyManager.isProfileOwnerApp(context.packageName)
+    }
     var showAddDialog by remember { mutableStateOf(false) }
     var showAppPicker by remember { mutableStateOf(false) }
     var selectedApp by remember { mutableStateOf<InstalledApp?>(null) }
+    var pendingClone by remember { mutableStateOf<PendingClone?>(null) }
+    val profileCloneLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val clone = pendingClone
+        pendingClone = null
+        if (result.resultCode == Activity.RESULT_OK && clone != null) {
+            CloneProfileState.registerPersonalProfileClone(context, clone.app.packageName)
+            onAddClone(
+                clone.app.name,
+                clone.app.packageName,
+                "Work Profile",
+                0
+            )
+            Toast.makeText(
+                context,
+                "Work Profile created. Open Dialer Vault from the Work tab to launch the isolated app.",
+                Toast.LENGTH_LONG
+            ).show()
+        } else {
+            Toast.makeText(context, "Work profile setup was not completed", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val personalProfileClones = clonedApps.filter {
+        CloneProfileState.isRegisteredPersonalProfileClone(context, it.packageName)
+    }
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    selectedApp = null
-                    showAddDialog = true
-                },
-                containerColor = MaterialTheme.colorScheme.primary
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Clone App")
+            if (!isWorkProfileOwner) {
+                FloatingActionButton(
+                    onClick = {
+                        selectedApp = null
+                        showAddDialog = true
+                    },
+                    containerColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = "Clone App")
+                }
             }
         }
     ) { padding ->
-        if (clonedApps.isEmpty()) {
+        if (isWorkProfileOwner) {
+            WorkProfileAppsContent(
+                context = context,
+                modifier = Modifier.padding(padding)
+            )
+        } else if (personalProfileClones.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -74,13 +124,13 @@ fun AppClonerScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "No cloned apps running",
+                        text = "No Work Profile copies set up",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Tap + to run parallel instances with separate accounts",
+                        text = "Tap + to create an isolated copy in Android Work Profile",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -96,20 +146,20 @@ fun AppClonerScreen(
             ) {
                 item {
                     Text(
-                        text = "Parallel Space Virtualization Layer",
+                        text = "Android Work Profile",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Run multiple isolated copies of the same app with separate accounts and storage.",
+                        text = "Selected apps run in Android's separate Work Profile with separate app data.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                items(clonedApps) { clone ->
+                items(personalProfileClones) { clone ->
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -128,13 +178,13 @@ fun AppClonerScreen(
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Account: ${clone.accountName}",
+                                    text = "Runs separately in Android Work Profile",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
-                                    text = "Isolated Storage: ${clone.storageSizeMb} MB • Package: ${clone.packageName}",
+                                    text = "Work Profile • ${clone.packageName}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -143,16 +193,12 @@ fun AppClonerScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 IconButton(
                                     onClick = {
-                                        Toast.makeText(
-                                            context,
-                                            "Launching ${clone.originalAppName} #${clone.cloneIndex} in Virtual Sandbox...",
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        launchWorkProfileClone(context)
                                     }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = "Launch Clone",
+                                        contentDescription = "Open Work Profile",
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
@@ -173,12 +219,9 @@ fun AppClonerScreen(
         }
 
         if (showAddDialog) {
-            var accountName by remember { mutableStateOf("Secondary Account") }
-            var storageMb by remember { mutableStateOf("95") }
-
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Create Virtual App Clone") },
+                title = { Text("Create Work Profile Copy") },
                 text = {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -207,19 +250,10 @@ fun AppClonerScreen(
                                 }
                             }
                         }
-                        OutlinedTextField(
-                            value = accountName,
-                            onValueChange = { accountName = it },
-                            label = { Text("Account Identifier / Label") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
-                        OutlinedTextField(
-                            value = storageMb,
-                            onValueChange = { storageMb = it },
-                            label = { Text("Allocated Virtual Storage (MB)") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
+                        Text(
+                            text = "Android will create a separate Work Profile and install the selected app there. You must approve the system setup.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
@@ -227,20 +261,73 @@ fun AppClonerScreen(
                     TextButton(
                         onClick = {
                             selectedApp?.let { app ->
-                                if (accountName.isNotBlank()) {
-                                    onAddClone(
-                                        app.name,
-                                        app.packageName,
-                                        accountName,
-                                        storageMb.toIntOrNull() ?: 64
-                                    )
-                                    showAddDialog = false
+                                val crossProfileApps =
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                                        context.getSystemService(CrossProfileApps::class.java)
+                                    } else {
+                                        null
+                                    }
+                                when {
+                                    crossProfileApps?.targetUserProfiles?.isNotEmpty() == true ->
+                                        Toast.makeText(
+                                            context,
+                                            "A Work Profile already exists. Install additional apps from its Play Store.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    Build.VERSION.SDK_INT < Build.VERSION_CODES.P ->
+                                        Toast.makeText(
+                                            context,
+                                            "Android Work Profiles require Android 9 or later.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    !devicePolicyManager.isProvisioningAllowed(
+                                        DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE
+                                    ) ->
+                                        Toast.makeText(
+                                            context,
+                                            "This device cannot create a managed Work Profile.",
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    else -> {
+                                        val admin = ComponentName(
+                                            context,
+                                            VaultDeviceAdminReceiver::class.java
+                                        )
+                                        val extras = Bundle().apply {
+                                            putString(CloneProfileState.EXTRA_APP_PACKAGE, app.packageName)
+                                            putString(CloneProfileState.EXTRA_APP_NAME, app.name)
+                                        }
+                                        val intent = Intent(
+                                            DevicePolicyManager.ACTION_PROVISION_MANAGED_PROFILE
+                                        ).apply {
+                                            putExtra(
+                                                DevicePolicyManager.EXTRA_PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME,
+                                                admin
+                                            )
+                                            putExtra(
+                                                DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE,
+                                                extras
+                                            )
+                                        }
+                                        pendingClone = PendingClone(app)
+                                        showAddDialog = false
+                                        try {
+                                            profileCloneLauncher.launch(intent)
+                                        } catch (_: ActivityNotFoundException) {
+                                            pendingClone = null
+                                            Toast.makeText(
+                                                context,
+                                                "This device has no Work Profile setup service.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
                                 }
                             }
                         },
-                        enabled = selectedApp != null && accountName.isNotBlank()
+                        enabled = selectedApp != null
                     ) {
-                        Text("Clone")
+                        Text("Create Work Profile Copy")
                     }
                 },
                 dismissButton = {
@@ -270,6 +357,152 @@ private data class InstalledApp(
     val icon: Drawable
 )
 
+private data class PendingClone(val app: InstalledApp)
+
+private fun getInstalledLauncherApps(context: Context): List<InstalledApp> {
+    val packageManager = context.packageManager
+    val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return packageManager.queryIntentActivities(launcherIntent, 0)
+        .mapNotNull { resolveInfo ->
+            val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
+            if (activityInfo.packageName == context.packageName) return@mapNotNull null
+            InstalledApp(
+                name = resolveInfo.loadLabel(packageManager).toString(),
+                packageName = activityInfo.packageName,
+                icon = resolveInfo.loadIcon(packageManager)
+            )
+        }
+        .distinctBy { it.packageName }
+        .sortedBy { it.name.lowercase() }
+}
+
+private fun launchWorkProfileClone(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        Toast.makeText(context, "Work Profile launching requires Android 9 or later.", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    val crossProfileApps = context.getSystemService(CrossProfileApps::class.java)
+    val workProfile = crossProfileApps?.targetUserProfiles?.firstOrNull()
+    if (crossProfileApps == null || workProfile == null) {
+        Toast.makeText(context, "Set up a Work Profile first.", Toast.LENGTH_LONG).show()
+        return
+    }
+
+    try {
+        crossProfileApps.startMainActivity(
+            ComponentName(context, MainActivity::class.java),
+            workProfile
+        )
+    } catch (error: SecurityException) {
+        Toast.makeText(
+            context,
+            "Android blocked opening Dialer Vault in the Work Profile. Open its Work Profile icon instead.",
+            Toast.LENGTH_LONG
+        ).show()
+    }
+}
+
+@Composable
+private fun WorkProfileAppsContent(context: Context, modifier: Modifier = Modifier) {
+    var installedApps by remember { mutableStateOf(emptyList<InstalledApp>()) }
+    var isLoading by remember { mutableStateOf(true) }
+    val requestedTarget = remember(context) {
+        CloneProfileState.getManagedProfileTarget(context)
+    }
+
+    LaunchedEffect(context) {
+        installedApps = withContext(Dispatchers.IO) {
+            getInstalledLauncherApps(context)
+        }
+        isLoading = false
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Text(
+                text = "Apps in Work Profile",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = "These apps have separate data from their personal-profile versions.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (requestedTarget != null && !requestedTarget.installed) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "${requestedTarget.appName} could not be installed automatically. Install it from the Work Profile Play Store.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+        if (isLoading) {
+            item { Text("Loading Work Profile apps…") }
+        } else if (installedApps.isEmpty()) {
+            item {
+                Text(
+                    "No launchable apps are installed in this Work Profile.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        } else {
+            items(installedApps, key = { it.packageName }) { app ->
+                ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Image(
+                            painter = rememberAsyncImagePainter(app.icon),
+                            contentDescription = null,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(app.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                app.packageName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                val launchIntent =
+                                    context.packageManager.getLaunchIntentForPackage(app.packageName)
+                                if (launchIntent == null) {
+                                    Toast.makeText(
+                                        context,
+                                        "${app.name} has no launchable activity in this profile.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                } else {
+                                    context.startActivity(launchIntent)
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.PlayArrow,
+                                contentDescription = "Launch ${app.name}",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun InstalledAppPickerDialog(
     context: Context,
@@ -282,20 +515,7 @@ private fun InstalledAppPickerDialog(
 
     LaunchedEffect(context) {
         installedApps = withContext(Dispatchers.IO) {
-            val packageManager = context.packageManager
-            val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-            packageManager.queryIntentActivities(launcherIntent, 0)
-                .mapNotNull { resolveInfo ->
-                    val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
-                    if (activityInfo.packageName == context.packageName) return@mapNotNull null
-                    InstalledApp(
-                        name = resolveInfo.loadLabel(packageManager).toString(),
-                        packageName = activityInfo.packageName,
-                        icon = resolveInfo.loadIcon(packageManager)
-                    )
-                }
-                .distinctBy { it.packageName }
-                .sortedBy { it.name.lowercase() }
+            getInstalledLauncherApps(context)
         }
         isLoading = false
     }

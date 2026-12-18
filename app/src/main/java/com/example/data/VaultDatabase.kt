@@ -2,6 +2,7 @@ package com.example.data
 
 import android.content.Context
 import androidx.room.Database
+import androidx.room.migration.Migration
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
@@ -11,7 +12,7 @@ import kotlinx.coroutines.launch
 
 @Database(
     entities = [VaultNoteEntity::class, VaultMediaEntity::class, IntruderLogEntity::class, LockedAppEntity::class, ClonedAppEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class VaultDatabase : RoomDatabase() {
@@ -21,6 +22,18 @@ abstract class VaultDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: VaultDatabase? = null
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    DELETE FROM cloned_apps
+                    WHERE (packageName = 'com.whatsapp' AND accountName = 'Work Account (+1 555-9876)')
+                       OR (packageName = 'com.instagram.android' AND accountName = 'Creator Page (@vault_creator)')
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getDatabase(context: Context): VaultDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -28,6 +41,7 @@ abstract class VaultDatabase : RoomDatabase() {
                     VaultDatabase::class.java,
                     "dialer_vault.db"
                 )
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .addCallback(VaultCallback())
                     .build()
@@ -59,25 +73,6 @@ abstract class VaultDatabase : RoomDatabase() {
                 dao.insertLockedApp(LockedAppEntity("org.telegram.messenger", "Telegram", "send", true, false))
                 dao.insertLockedApp(LockedAppEntity("com.google.android.apps.photos", "Google Photos", "photo", true, true))
 
-                // Initial Cloned Apps (Parallel Space Virtualization)
-                dao.insertClonedApp(
-                    ClonedAppEntity(
-                        originalAppName = "WhatsApp",
-                        packageName = "com.whatsapp",
-                        cloneIndex = 1,
-                        accountName = "Work Account (+1 555-9876)",
-                        storageSizeMb = 128
-                    )
-                )
-                dao.insertClonedApp(
-                    ClonedAppEntity(
-                        originalAppName = "Instagram",
-                        packageName = "com.instagram.android",
-                        cloneIndex = 2,
-                        accountName = "Creator Page (@vault_creator)",
-                        storageSizeMb = 210
-                    )
-                )
             }
         }
     }
