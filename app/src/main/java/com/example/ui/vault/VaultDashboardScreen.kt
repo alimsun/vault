@@ -30,21 +30,18 @@ fun VaultDashboardScreen(
     onClearLogs: () -> Unit,
     onToggleLock: (LockedAppEntity) -> Unit,
     onToggleHide: (LockedAppEntity) -> Unit,
-    onAddClone: (String, String, String, Int) -> Unit,
+    onAddClone: (String, String, String, Int, Int) -> Unit,
     onDeleteClone: (ClonedAppEntity) -> Unit,
     onUpdateSecretPin: (String) -> Unit,
     onUpdateDecoyPin: (String) -> Unit,
-    onLockVault: () -> Unit,
-    initialTab: Int = 0
+    onLockVault: () -> Unit
 ) {
     val tabs = if (isDecoy) {
         listOf("Photos", "Notes", "Clones")
     } else {
         listOf("Photos", "Notes", "Apps", "Clones", "Intruders", "Settings")
     }
-    var selectedTab by remember(isDecoy, initialTab) {
-        mutableIntStateOf(initialTab.coerceIn(tabs.indices))
-    }
+    var selectedTab by remember(isDecoy) { mutableIntStateOf(0) }
 
     Scaffold(
         topBar = {

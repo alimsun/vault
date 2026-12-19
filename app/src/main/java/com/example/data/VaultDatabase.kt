@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
 
 @Database(
     entities = [VaultNoteEntity::class, VaultMediaEntity::class, IntruderLogEntity::class, LockedAppEntity::class, ClonedAppEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class VaultDatabase : RoomDatabase() {
@@ -34,6 +34,13 @@ abstract class VaultDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE cloned_apps ADD COLUMN virtualUserId INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("DELETE FROM cloned_apps")
+            }
+        }
+
         fun getDatabase(context: Context): VaultDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -42,6 +49,7 @@ abstract class VaultDatabase : RoomDatabase() {
                     "dialer_vault.db"
                 )
                     .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_3_4)
                     .fallbackToDestructiveMigration()
                     .addCallback(VaultCallback())
                     .build()

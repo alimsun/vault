@@ -1,6 +1,5 @@
 package com.example
 
-import android.app.admin.DevicePolicyManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -22,19 +21,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val isManagedProfile = getSystemService(DevicePolicyManager::class.java)
-            .isProfileOwnerApp(packageName)
         setContent {
             MyApplicationTheme {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    var currentScreen by remember {
-                        mutableStateOf<AppScreen>(
-                            if (isManagedProfile) AppScreen.Vault else AppScreen.Dialer
-                        )
-                    }
+                    var currentScreen by remember { mutableStateOf<AppScreen>(AppScreen.Dialer) }
 
                     val secretPin by viewModel.secretPin.collectAsState()
                     val decoyPin by viewModel.decoyPin.collectAsState()
@@ -68,12 +61,13 @@ class MainActivity : ComponentActivity() {
                             onClearLogs = { viewModel.clearIntruderLogs() },
                             onToggleLock = { app -> viewModel.toggleAppLock(app) },
                             onToggleHide = { app -> viewModel.toggleAppHide(app) },
-                            onAddClone = { appName, pkg, account, storage -> viewModel.addClonedApp(appName, pkg, account, storage) },
+                            onAddClone = { appName, pkg, account, storage, userId ->
+                                viewModel.addClonedApp(appName, pkg, account, storage, userId)
+                            },
                             onDeleteClone = { clone -> viewModel.deleteClonedApp(clone) },
                             onUpdateSecretPin = { pin -> viewModel.updateSecretPin(pin) },
                             onUpdateDecoyPin = { pin -> viewModel.updateDecoyPin(pin) },
-                            onLockVault = { currentScreen = AppScreen.Dialer },
-                            initialTab = if (isManagedProfile) 3 else 0
+                            onLockVault = { currentScreen = AppScreen.Dialer }
                         )
                         AppScreen.DecoyVault -> VaultDashboardScreen(
                             isDecoy = true,
@@ -91,7 +85,9 @@ class MainActivity : ComponentActivity() {
                             onClearLogs = { viewModel.clearIntruderLogs() },
                             onToggleLock = { app -> viewModel.toggleAppLock(app) },
                             onToggleHide = { app -> viewModel.toggleAppHide(app) },
-                            onAddClone = { appName, pkg, account, storage -> viewModel.addClonedApp(appName, pkg, account, storage) },
+                            onAddClone = { appName, pkg, account, storage, userId ->
+                                viewModel.addClonedApp(appName, pkg, account, storage, userId)
+                            },
                             onDeleteClone = { clone -> viewModel.deleteClonedApp(clone) },
                             onUpdateSecretPin = { pin -> viewModel.updateSecretPin(pin) },
                             onUpdateDecoyPin = { pin -> viewModel.updateDecoyPin(pin) },

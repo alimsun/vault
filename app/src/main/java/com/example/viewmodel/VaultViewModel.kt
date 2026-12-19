@@ -83,15 +83,25 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addClonedApp(originalAppName: String, packageName: String, accountName: String, storageSizeMb: Int) {
+    fun addClonedApp(
+        originalAppName: String,
+        packageName: String,
+        accountName: String,
+        storageSizeMb: Int,
+        virtualUserId: Int
+    ) {
         viewModelScope.launch {
+            val cloneIndex = (clonedApps.value
+                .filter { it.packageName == packageName }
+                .maxOfOrNull { it.cloneIndex } ?: 0) + 1
             dao.insertClonedApp(
                 ClonedAppEntity(
                     originalAppName = originalAppName,
                     packageName = packageName,
-                    cloneIndex = 1,
+                    cloneIndex = cloneIndex,
                     accountName = accountName,
-                    storageSizeMb = storageSizeMb
+                    storageSizeMb = storageSizeMb,
+                    virtualUserId = virtualUserId
                 )
             )
         }

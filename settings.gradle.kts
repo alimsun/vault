@@ -19,9 +19,15 @@ dependencyResolutionManagement {
   repositories {
     google()
     mavenCentral()
+    maven("https://jitpack.io")
   }
 }
 
 rootProject.name = "Dialer Vault"
 
 include(":app")
+include(":Bcore", ":black-reflection", ":compiler")
+
+project(":Bcore").projectDir = file("third_party/nyxia/Bcore")
+project(":black-reflection").projectDir = file("third_party/nyxia/black-reflection")
+project(":compiler").projectDir = file("third_party/nyxia/compiler")

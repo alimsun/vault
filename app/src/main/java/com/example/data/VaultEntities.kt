@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "vault_notes")
@@ -46,5 +47,6 @@ data class ClonedAppEntity(
     val cloneIndex: Int,
     val accountName: String,
     val storageSizeMb: Int = 45,
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "0") val virtualUserId: Int = 0
 )
