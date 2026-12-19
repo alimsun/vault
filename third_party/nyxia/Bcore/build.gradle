@@ -6,8 +6,6 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
 
-    aidlPackagedList "android/app/IServiceConnection.aidl"
-    aidlPackagedList "android/accounts/IAccountManagerResponse.aidl"
     buildFeatures {
         aidl true
     }
