@@ -6,5 +6,6 @@ The `Bcore`, `black-reflection`, and `compiler` modules are derived from
 The upstream license is included in this directory.
 
 Vault's integration keeps only the runtime modules. It disables the upstream
-logcat capture and remote crash-log destination; it does not enable device
-spoofing, VPN routing, or the upstream app's additional tools.
+logcat capture and remote crash-log destination, and removes unrelated upstream
+permission and hardware-feature declarations from the library manifest. It does
+not enable device spoofing, VPN routing, or the upstream app's additional tools.
