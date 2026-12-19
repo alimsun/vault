@@ -61,7 +61,7 @@ object VirtualCloneEngine {
         }
     }
 
-    private fun createApksBundle(context: Context, baseApkPath: String, splitApkPaths: Array<String>): File {
+    private fun createApksBundle(context: Context, baseApkPath: String, splitApkPaths: Array<out String>): File {
         val bundle = File.createTempFile("virtual-app-", ".apks", context.cacheDir)
         try {
             ZipOutputStream(FileOutputStream(bundle)).use { output ->
